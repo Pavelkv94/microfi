@@ -7,27 +7,49 @@ interface Action {
   payload?: any; // Adjust this based on your action payload structure
 }
 
+// Origins never end with a slash ("http://localhost:5000"), but URLs often do
+const normalizeOrigin = (origin: string) => origin.replace(/\/+$/, "");
+
+const parseAction = (data: unknown): Action | null => {
+  if (typeof data !== "string") {
+    return null;
+  }
+  try {
+    const action = JSON.parse(data);
+    return action && typeof action.type === "string" ? action : null;
+  } catch {
+    return null;
+  }
+};
+
 // Define the MFBus class (message bus for communication with the host)
 class MFBus {
   private subscribers: { [key: string]: ((action: Action) => void)[] } = {};
 
-  constructor(private hostOrigin: string) {
+  private hostOrigin: string;
+
+  constructor(hostOrigin: string) {
+    this.hostOrigin = normalizeOrigin(hostOrigin);
     // Set up the message listener
     window.addEventListener("message", this.messageHandler.bind(this));
   }
 
   // Message handler for incoming messages
   private messageHandler(event: MessageEvent) {
-    try {
-      const action: Action = JSON.parse(event.data);
-      if (this.subscribers[action.type]) {
-        this.subscribers[action.type].forEach((subscriber) => {
-          subscriber(action);
-        });
-      }
-    } catch (error) {
-      console.error("Failed to parse message data:", error);
+    // Only the host may talk to us: any other window (another tab, a nested
+    // iframe, an injected page) could otherwise forge actions such as tokens.
+    if (event.origin !== this.hostOrigin || event.source !== window.parent) {
+      return;
     }
+
+    const action = parseAction(event.data);
+    if (!action) {
+      return; // not a bus message (e.g. from a browser extension or dev tools)
+    }
+
+    this.subscribers[action.type]?.forEach((subscriber) => {
+      subscriber(action);
+    });
   }
 
   // Register the iframe in the host
