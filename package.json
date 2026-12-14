@@ -8,7 +8,9 @@
     "dist/**/*"
   ],
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
   },
   "keywords": [
     "microfrontend",
@@ -29,15 +31,18 @@
   ],
   "author": "Pavelkv94",
   "license": "Apache-2.0",
-  "dependencies": {
-    "@types/react": "^18.3.7",
-    "react": "^18.3.1",
-    "typescript": "^5.6.2"
-  },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^18.3.32",
     "@typescript-eslint/eslint-plugin": "^8.6.0",
     "@typescript-eslint/parser": "^8.6.0",
-    "eslint": "^9.10.0"
+    "eslint": "^9.10.0",
+    "jsdom": "^29.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
@@ -49,5 +54,8 @@
   "bugs": {
     "url": "https://github.com/Pavelkv94/microfi/issues"
   },
-  "homepage": "https://github.com/Pavelkv94/microfi#readme"
+  "homepage": "https://github.com/Pavelkv94/microfi#readme",
+  "peerDependencies": {
+    "react": ">=16.8.0"
+  }
 }
