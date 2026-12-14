@@ -4,8 +4,8 @@ import { useMicrofrontendBus } from "../src";
 
 const HOST = "http://host.test";
 
-function receive(data: unknown, origin = HOST) {
-  window.dispatchEvent(new MessageEvent("message", { data, origin }));
+function receive(data: unknown, origin = HOST, source: MessageEventSource | null = window.parent) {
+  window.dispatchEvent(new MessageEvent("message", { data, origin, source }));
 }
 
 afterEach(() => {
@@ -63,5 +63,53 @@ describe("useMicrofrontendBus", () => {
 
     expect(result.current.subscribe).toBe(first.subscribe);
     expect(result.current.sendToHost).toBe(first.sendToHost);
+  });
+
+  describe("security", () => {
+    const token = JSON.stringify({ type: "TOKEN_CREATED", payload: { token: "forged" } });
+
+    it("ignores messages from any origin other than the host", () => {
+      const { result } = renderHook(() => useMicrofrontendBus(HOST));
+      const callback = vi.fn();
+      result.current.subscribe("TOKEN_CREATED", callback);
+
+      receive(token, "http://evil.test");
+
+      expect(callback).not.toHaveBeenCalled();
+    });
+
+    it("ignores messages that do not come from the parent window", () => {
+      const { result } = renderHook(() => useMicrofrontendBus(HOST));
+      const callback = vi.fn();
+      result.current.subscribe("TOKEN_CREATED", callback);
+
+      receive(token, HOST, null);
+
+      expect(callback).not.toHaveBeenCalled();
+    });
+
+    it("accepts a host origin written with a trailing slash", () => {
+      const postMessage = vi.spyOn(window.parent, "postMessage").mockImplementation(() => {});
+      const { result } = renderHook(() => useMicrofrontendBus(`${HOST}/`));
+      const callback = vi.fn();
+      result.current.subscribe("PING", callback);
+
+      receive(JSON.stringify({ type: "PING" }));
+      result.current.sendToHost({ type: "PONG" });
+
+      expect(callback).toHaveBeenCalledTimes(1);
+      expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ type: "PONG" }), HOST);
+    });
+
+    it("silently ignores non-bus messages", () => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      renderHook(() => useMicrofrontendBus(HOST));
+
+      receive({ source: "react-devtools" });
+      receive("not json");
+      receive(JSON.stringify({ no: "type" }));
+
+      expect(consoleError).not.toHaveBeenCalled();
+    });
   });
 });
