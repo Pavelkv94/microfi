@@ -1,11 +1,6 @@
 import { useEffect, useRef, useCallback } from "react";
+import type { Action } from "../types";
 
-// Define types for actions
-interface Action {
-  type: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  payload?: any; // Adjust this as needed based on your action payload structure
-}
 
 // Origins never end with a slash ("http://localhost:5001"), but URLs often do
 const normalizeOrigin = (origin: string) => origin.replace(/\/+$/, "");
@@ -106,7 +101,7 @@ export const useHostBus = (originsWhiteList: string[]) => {
   }, []);
 
   // Expose HostBus methods with stable identities
-  const sendToRemote = useCallback((action: Action) => {
+  const sendToRemote = useCallback(<P = any>(action: Action<P>) => {
     hostBusRef.current?.sendToRemote(action);
   }, []);
 

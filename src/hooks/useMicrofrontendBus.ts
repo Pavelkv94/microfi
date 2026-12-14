@@ -1,11 +1,6 @@
 import { useRef, useCallback, useEffect } from "react";
+import type { Action, ActionHandler } from "../types";
 
-// Define the type for actions
-interface Action {
-  type: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  payload?: any; // Adjust this based on your action payload structure
-}
 
 // Origins never end with a slash ("http://localhost:5000"), but URLs often do
 const normalizeOrigin = (origin: string) => origin.replace(/\/+$/, "");
@@ -24,7 +19,7 @@ const parseAction = (data: unknown): Action | null => {
 
 // Define the MFBus class (message bus for communication with the host)
 class MFBus {
-  private subscribers: { [key: string]: ((action: Action) => void)[] } = {};
+  private subscribers: { [key: string]: ActionHandler[] } = {};
 
   private hostOrigin: string;
 
@@ -75,7 +70,7 @@ class MFBus {
   }
 
   // Subscribe to a specific action type
-  subscribe(actionType: string, callback: (action: Action) => void) {
+  subscribe(actionType: string, callback: ActionHandler) {
     if (!this.subscribers[actionType]) {
       this.subscribers[actionType] = [];
     }
@@ -107,12 +102,12 @@ export function useMicrofrontendBus(origin: string) {
     busRef.current?.registerMeInHost();
   }, []);
 
-  const sendToHost = useCallback((action: Action) => {
+  const sendToHost = useCallback(<P = any>(action: Action<P>) => {
     busRef.current?.sendToHost(action);
   }, []);
 
-  const subscribe = useCallback((actionType: string, callback: (action: Action) => void) => {
-    return busRef.current?.subscribe(actionType, callback) ?? (() => {});
+  const subscribe = useCallback(<P = any>(actionType: string, callback: ActionHandler<P>) => {
+    return busRef.current?.subscribe(actionType, callback as ActionHandler) ?? (() => {});
   }, []);
 
   // Return an object containing the bus methods
