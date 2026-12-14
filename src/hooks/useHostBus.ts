@@ -7,10 +7,20 @@ interface Action {
   payload?: any; // Adjust this as needed based on your action payload structure
 }
 
+// Origins never end with a slash ("http://localhost:5001"), but URLs often do
+const normalizeOrigin = (origin: string) => origin.replace(/\/+$/, "");
+
+const isTrusted = (whiteList: string[], origin: string) => whiteList.map(normalizeOrigin).includes(normalizeOrigin(origin));
+
+interface RegisteredIframe {
+  window: Window;
+  origin: string;
+}
+
 // Define the HostBus class
 class HostBus {
   private originsWhiteList: string[];
-  private iframes: Window[] = []; // Type for iframes is Window
+  private iframes: RegisteredIframe[] = [];
 
   constructor(originsWhiteList: string[]) {
     this.originsWhiteList = originsWhiteList;
@@ -18,24 +28,29 @@ class HostBus {
 
   // Register an iframe
   registerIframe(event: MessageEvent) {
-    const iframe = event.source as Window;
-    const origin = event.origin.replace(/\/$/, ""); // Trim trailing slash from origin
+    const iframe = event.source as Window | null;
+    const origin = normalizeOrigin(event.origin);
 
-    // Check if the origin is trusted
-    if (this.originsWhiteList.includes(origin)) {
-      if (!this.iframes.includes(iframe)) {
-        this.iframes.push(iframe);
-        console.log("Iframe registered:", origin);
-      }
+    if (!iframe || !isTrusted(this.originsWhiteList, origin)) {
+      console.warn("Untrusted iframe origin:", origin);
+      return;
+    }
+
+    const existing = this.iframes.find((registered) => registered.window === iframe);
+    if (existing) {
+      existing.origin = origin;
     } else {
-      console.log("Untrusted iframe origin:", origin);
+      this.iframes.push({ window: iframe, origin });
     }
   }
 
-  // Emit action to all registered iframes
+  // Emit action to all registered iframes. Each message is addressed to the
+  // origin the iframe registered from, so if an iframe has since navigated to
+  // another site the browser drops the message instead of leaking the payload.
   sendToRemote(action: Action) {
-    this.iframes.forEach((iframe) => {
-      iframe.postMessage(JSON.stringify(action), "*");
+    const message = JSON.stringify(action);
+    this.iframes.forEach(({ window: iframe, origin }) => {
+      iframe.postMessage(message, origin);
     });
   }
 }
@@ -52,7 +67,7 @@ export const useHostBus = (originsWhiteList: string[]) => {
   // Define the message handler with proper typing
   const messageHandler = useCallback(
     (event: MessageEvent) => {
-      if (!originsWhiteList.includes(event.origin)) {
+      if (!isTrusted(originsWhiteList, event.origin)) {
         console.warn("Blocked message from untrusted origin:", event.origin);
         return; // Ignore messages from untrusted origins
       }

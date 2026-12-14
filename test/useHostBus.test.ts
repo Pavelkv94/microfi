@@ -14,7 +14,7 @@ function loaded(source: Window, origin = REMOTE) {
 
 describe("useHostBus", () => {
   it("registers whitelisted iframes and broadcasts actions to them", () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const whitelist = [REMOTE];
     const { result } = renderHook(() => useHostBus(whitelist));
     const iframe = fakeIframe();
@@ -24,6 +24,7 @@ describe("useHostBus", () => {
 
     expect(iframe.postMessage).toHaveBeenCalledTimes(1);
     expect(JSON.parse(iframe.postMessage.mock.calls[0][0])).toEqual({ type: "TOKEN_CREATED", payload: { token: "t" } });
+    expect(iframe.postMessage.mock.calls[0][1]).toBe(REMOTE);
   });
 
   it("ignores iframes from origins outside the whitelist", () => {
@@ -39,7 +40,7 @@ describe("useHostBus", () => {
   });
 
   it("registers the same iframe only once", () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const whitelist = [REMOTE];
     const { result } = renderHook(() => useHostBus(whitelist));
     const iframe = fakeIframe();
@@ -49,5 +50,31 @@ describe("useHostBus", () => {
     result.current.sendToRemote({ type: "PING" });
 
     expect(iframe.postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("addresses each iframe by its own registered origin", () => {
+    const other = "http://other.test";
+    const whitelist = [REMOTE, other];
+    const { result } = renderHook(() => useHostBus(whitelist));
+    const first = fakeIframe();
+    const second = fakeIframe();
+
+    loaded(first, REMOTE);
+    loaded(second, other);
+    result.current.sendToRemote({ type: "PING" });
+
+    expect(first.postMessage).toHaveBeenCalledWith(JSON.stringify({ type: "PING" }), REMOTE);
+    expect(second.postMessage).toHaveBeenCalledWith(JSON.stringify({ type: "PING" }), other);
+  });
+
+  it("matches whitelist entries written with a trailing slash", () => {
+    const whitelist = [`${REMOTE}/`];
+    const { result } = renderHook(() => useHostBus(whitelist));
+    const iframe = fakeIframe();
+
+    loaded(iframe);
+    result.current.sendToRemote({ type: "PING" });
+
+    expect(iframe.postMessage).toHaveBeenCalledWith(JSON.stringify({ type: "PING" }), REMOTE);
   });
 });
