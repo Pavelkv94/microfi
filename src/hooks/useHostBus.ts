@@ -10,7 +10,17 @@ interface Action {
 // Origins never end with a slash ("http://localhost:5001"), but URLs often do
 const normalizeOrigin = (origin: string) => origin.replace(/\/+$/, "");
 
-const isTrusted = (whiteList: string[], origin: string) => whiteList.map(normalizeOrigin).includes(normalizeOrigin(origin));
+const parseAction = (data: unknown): Action | null => {
+  if (typeof data !== "string") {
+    return null;
+  }
+  try {
+    const action = JSON.parse(data);
+    return action && typeof action.type === "string" ? action : null;
+  } catch {
+    return null;
+  }
+};
 
 interface RegisteredIframe {
   window: Window;
@@ -23,7 +33,15 @@ class HostBus {
   private iframes: RegisteredIframe[] = [];
 
   constructor(originsWhiteList: string[]) {
-    this.originsWhiteList = originsWhiteList;
+    this.originsWhiteList = originsWhiteList.map(normalizeOrigin);
+  }
+
+  setWhiteList(originsWhiteList: string[]) {
+    this.originsWhiteList = originsWhiteList.map(normalizeOrigin);
+  }
+
+  isTrusted(origin: string) {
+    return this.originsWhiteList.includes(normalizeOrigin(origin));
   }
 
   // Register an iframe
@@ -31,7 +49,7 @@ class HostBus {
     const iframe = event.source as Window | null;
     const origin = normalizeOrigin(event.origin);
 
-    if (!iframe || !isTrusted(this.originsWhiteList, origin)) {
+    if (!iframe || !this.isTrusted(origin)) {
       console.warn("Untrusted iframe origin:", origin);
       return;
     }
@@ -63,50 +81,38 @@ export const useHostBus = (originsWhiteList: string[]) => {
   if (!hostBusRef.current) {
     hostBusRef.current = new HostBus(originsWhiteList);
   }
-
-  // Define the message handler with proper typing
-  const messageHandler = useCallback(
-    (event: MessageEvent) => {
-      if (!isTrusted(originsWhiteList, event.origin)) {
-        console.warn("Blocked message from untrusted origin:", event.origin);
-        return; // Ignore messages from untrusted origins
-      }
-
-      try {
-        const action: Action = JSON.parse(event.data);
-
-        switch (action.type) {
-          case "IFRAME-LOADED":
-            hostBusRef.current?.registerIframe(event); // Register the iframe
-            break;
-          default:
-            console.warn("Unhandled action type:", action.type);
-        }
-      } catch (error) {
-        console.error("Failed to handle message:", error);
-      }
-    },
-    [originsWhiteList]
-  );
+  // Keep the whitelist current without re-subscribing: callers usually pass
+  // an inline array literal, which is a new object on every render.
+  hostBusRef.current.setWhiteList(originsWhiteList);
 
   useEffect(() => {
-    // Add event listener for messages
+    const messageHandler = (event: MessageEvent) => {
+      const bus = hostBusRef.current;
+      if (!bus || !bus.isTrusted(event.origin)) {
+        return; // not one of our microfrontends
+      }
+
+      if (parseAction(event.data)?.type === "IFRAME-LOADED") {
+        bus.registerIframe(event);
+      }
+      // other action types are handled by the application's own listener
+    };
+
     window.addEventListener("message", messageHandler);
 
-    // Cleanup listener on component unmount
     return () => {
       window.removeEventListener("message", messageHandler);
     };
-  }, [messageHandler]);
+  }, []);
 
-  // Expose HostBus methods
-  const sendToRemote = (action: Action) => {
+  // Expose HostBus methods with stable identities
+  const sendToRemote = useCallback((action: Action) => {
     hostBusRef.current?.sendToRemote(action);
-  };
+  }, []);
 
-  const registerIframe = (event: MessageEvent) => {
+  const registerIframe = useCallback((event: MessageEvent) => {
     hostBusRef.current?.registerIframe(event);
-  };
+  }, []);
 
   return { sendToRemote, registerIframe };
 };

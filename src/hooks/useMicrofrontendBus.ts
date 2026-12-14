@@ -1,4 +1,4 @@
-import { useRef, useCallback } from "react";
+import { useRef, useCallback, useEffect } from "react";
 
 // Define the type for actions
 interface Action {
@@ -30,12 +30,21 @@ class MFBus {
 
   constructor(hostOrigin: string) {
     this.hostOrigin = normalizeOrigin(hostOrigin);
-    // Set up the message listener
-    window.addEventListener("message", this.messageHandler.bind(this));
   }
 
-  // Message handler for incoming messages
-  private messageHandler(event: MessageEvent) {
+  setHostOrigin(hostOrigin: string) {
+    this.hostOrigin = normalizeOrigin(hostOrigin);
+  }
+
+  // Start listening for host messages; returns a function that stops listening
+  connect() {
+    window.addEventListener("message", this.messageHandler);
+    return () => window.removeEventListener("message", this.messageHandler);
+  }
+
+  // Message handler for incoming messages (an arrow function, so the same
+  // reference can be passed to addEventListener and removeEventListener)
+  private messageHandler = (event: MessageEvent) => {
     // Only the host may talk to us: any other window (another tab, a nested
     // iframe, an injected page) could otherwise forge actions such as tokens.
     if (event.origin !== this.hostOrigin || event.source !== window.parent) {
@@ -50,7 +59,7 @@ class MFBus {
     this.subscribers[action.type]?.forEach((subscriber) => {
       subscriber(action);
     });
-  }
+  };
 
   // Register the iframe in the host
   registerMeInHost() {
@@ -87,6 +96,11 @@ export function useMicrofrontendBus(origin: string) {
   if (!busRef.current) {
     busRef.current = new MFBus(origin);
   }
+  busRef.current.setHostOrigin(origin);
+
+  // Listen only while mounted: the listener used to be added in the
+  // constructor and was never removed, so subscribers kept firing after unmount.
+  useEffect(() => busRef.current?.connect(), []);
 
   // Define the methods to return
   const registerMeInHost = useCallback(() => {
