@@ -14,7 +14,7 @@ export function Consumer() {
   subscribe<{ token: string }>("TOKEN_CREATED", (action) => {
     const token: string | undefined = action.payload?.token;
     // @ts-expect-error `user` is not part of the payload type
-    action.payload?.user;
+    void action.payload?.user;
     return token;
   });
 
