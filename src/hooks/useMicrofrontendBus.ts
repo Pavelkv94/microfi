@@ -102,10 +102,14 @@ export function useMicrofrontendBus(origin: string) {
     busRef.current?.registerMeInHost();
   }, []);
 
+  // `any` keeps untyped callers compiling; see Action in ../types
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sendToHost = useCallback(<P = any>(action: Action<P>) => {
     busRef.current?.sendToHost(action);
   }, []);
 
+  // `any` keeps untyped callers compiling; see Action in ../types
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const subscribe = useCallback(<P = any>(actionType: string, callback: ActionHandler<P>) => {
     return busRef.current?.subscribe(actionType, callback as ActionHandler) ?? (() => {});
   }, []);

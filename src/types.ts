@@ -12,4 +12,5 @@ export interface Action<P = any> {
   payload?: P;
 }
 
-export type ActionHandler<P = any> = (action: Action<P>) => void; // eslint-disable-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type ActionHandler<P = any> = (action: Action<P>) => void;

@@ -101,6 +101,8 @@ export const useHostBus = (originsWhiteList: string[]) => {
   }, []);
 
   // Expose HostBus methods with stable identities
+  // `any` keeps untyped callers compiling; see Action in ../types
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sendToRemote = useCallback(<P = any>(action: Action<P>) => {
     hostBusRef.current?.sendToRemote(action);
   }, []);
